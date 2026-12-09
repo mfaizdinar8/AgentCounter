@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentCounter — OTC P2P untuk Pemegang Agent ID</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- ethers.js v6 (pinned) -->
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>AgentCounter</h1>
+      <p class="tagline">Papan penawaran OTC peer-to-peer — khusus pemegang Binance Agent ID</p>
+    </div>
+    <div class="wallet-box">
+      <button id="btnConnect" class="btn primary">Connect Wallet</button>
+      <button id="btnSwitchChain" class="btn" hidden>Switch ke BSC Testnet</button>
+      <div id="walletInfo" class="wallet-info" hidden>
+        <span id="walletAddress" class="mono"></span>
+        <span id="holderBadge" class="badge">cek holder…</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner peringatan risiko — WAJIB aturan hackathon, selalu tampil di atas -->
+  <section class="risk-banner" role="alert">
+    <strong>⚠️ PERINGATAN RISIKO — BACA SEBELUM TRANSAKSI</strong>
+    <ul>
+      <li>AgentCounter adalah papan penawaran <strong>OTC peer-to-peer</strong>: harga dan pasangan token <strong>ditentukan sendiri oleh pengguna</strong>, bukan oleh protokol.</li>
+      <li><strong>Verifikasi alamat token sendiri</strong> sebelum menerima penawaran — token palsu dengan nama/simbol yang sama bisa beredar. Periksa alamat kontrak token di BscScan.</li>
+      <li>Ini <strong>bukan saran finansial</strong> dan bukan layanan kustodian. Token yang Anda escrow-kan terkunci di kontrak sampai penawaran diterima, dibatalkan, atau kedaluwarsa.</li>
+      <li>Transaksi on-chain <strong>tidak bisa dibatalkan</strong> dan <strong>dana bisa hilang</strong> (bug kontrak, token berbahaya, atau kesalahan alamat). Hanya gunakan dana yang siap Anda tanggung risikonya.</li>
+      <li>Demo hackathon di <strong>BSC Testnet</strong> — jangan kirim aset mainnet bernilai ke alamat kontrak ini.</li>
+    </ul>
+  </section>
+
+  <main>
+    <section id="configWarning" class="notice warn" hidden>
+      Kontrak belum dikonfigurasi: isi <code>contractAddress</code> di <code>config.js</code> dengan alamat
+      AgentCounter di BSC Testnet setelah tim deploy selesai. Board dan form dinonaktifkan sampai saat itu.
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>📋 Penawaran Terbuka</h2>
+        <button id="btnRefresh" class="btn small">↻ Refresh</button>
+      </div>
+      <p class="hint">Hanya pemegang Agent ID yang bisa membuat dan menerima penawaran. Harga ditentukan maker — bandingkan dengan harga pasar sebelum menerima.</p>
+      <div id="boardStatus" class="status">Memuat penawaran…</div>
+      <table id="boardTable" class="board" hidden>
+        <thead>
+          <tr>
+            <th>#</th><th>Maker</th><th>Reputasi</th><th>Memberi</th><th>Meminta</th><th>Sisa Waktu</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="boardBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>➕ Buat Penawaran</h2>
+      <p class="hint">Token yang Anda berikan akan di-escrow ke kontrak. Alur: <strong>Approve</strong> token → <strong>Create Offer</strong>. Pastikan Anda pemegang Agent ID dan berada di BSC Testnet.</p>
+      <form id="createForm" class="form-grid" onsubmit="return false;">
+        <label>Token yang diberikan (alamat kontrak)
+          <input id="inTokenGive" class="mono" type="text" placeholder="0x…" required>
+        </label>
+        <label>Jumlah yang diberikan
+          <input id="inAmountGive" type="text" inputmode="decimal" placeholder="cth: 10" required>
+        </label>
+        <label>Token yang diminta (alamat kontrak)
+          <input id="inTokenWant" class="mono" type="text" placeholder="0x…" required>
+        </label>
+        <label>Jumlah yang diminta
+          <input id="inAmountWant" type="text" inputmode="decimal" placeholder="cth: 5" required>
+        </label>
+        <label>Masa berlaku (hari)
+          <input id="inDays" type="number" min="1" max="365" value="7" required>
+        </label>
+        <label>Counterparty (opsional — kosong = terbuka untuk semua holder)
+          <input id="inCounterparty" class="mono" type="text" placeholder="0x… (opsional)">
+        </label>
+        <div class="form-actions">
+          <button id="btnApprove" type="button" class="btn">1. Approve Token</button>
+          <button id="btnCreate" type="button" class="btn primary">2. Create Offer</button>
+        </div>
+      </form>
+      <div id="createStatus" class="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>🗂️ Penawaranku</h2>
+      <p class="hint">Penawaran aktif yang dibuat oleh wallet yang terhubung. Membatalkan akan mengembalikan escrow token Anda sepenuhnya.</p>
+      <div id="myOffersStatus" class="status">Hubungkan wallet untuk melihat penawaran Anda.</div>
+      <div id="myOffersList"></div>
+    </section>
+
+    <section class="card">
+      <h2>⭐ Cek Reputasi</h2>
+      <p class="hint">Reputasi dihitung on-chain dari penawaran yang selesai vs dibatalkan. Reputasi bukan jaminan — tetap verifikasi token dan harga sendiri.</p>
+      <form class="form-inline" onsubmit="return false;">
+        <input id="inRepAddress" class="mono" type="text" placeholder="Alamat wallet 0x…">
+        <button id="btnCheckRep" type="button" class="btn">Cek Reputasi</button>
+      </form>
+      <div id="repResult" class="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>ℹ️ Cara Kerja</h2>
+      <ol class="howto">
+        <li>Hubungkan wallet MetaMask dan pindah ke <strong>BSC Testnet (chain 97)</strong>.</li>
+        <li>Pastikan wallet Anda memegang <strong>Agent ID</strong> (NFT) — cek badge holder di atas.</li>
+        <li>Buat penawaran: token Anda di-escrow ke kontrak, lalu siapa pun holder lain bisa menerimanya.</li>
+        <li>Terima penawaran: kontrak menukar token secara atomik — tokenWant Anda ke maker, escrow tokenGive ke Anda.</li>
+        <li>Batalkan penawaran Anda kapan saja: escrow kembali penuh. Penawaran kedaluwarsa bisa di-sweep siapa pun.</li>
+      </ol>
+      <p class="hint">Kontrak: <code id="contractAddrLabel" class="mono">belum dikonfigurasi</code> •
+        Registry Agent ID: <code id="registryAddrLabel" class="mono">belum dikonfigurasi</code></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>AgentCounter — Binance Agent ID Hackathon. Testnet only. Bukan saran finansial.</p>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="abi.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
